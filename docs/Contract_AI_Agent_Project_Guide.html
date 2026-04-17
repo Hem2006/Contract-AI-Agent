@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contract AI Agent — Project Guide</title>
+  <style>
+    @media print {
+      body { font-size: 11pt; }
+      h1 { page-break-after: avoid; }
+      h2 { page-break-after: avoid; }
+      pre, table { page-break-inside: avoid; }
+    }
+    body {
+      font-family: "Segoe UI", system-ui, sans-serif;
+      max-width: 800px;
+      margin: 2rem auto;
+      padding: 0 1.5rem;
+      line-height: 1.5;
+      color: #1a1a1a;
+    }
+    h1 { font-size: 1.75rem; border-bottom: 2px solid #333; padding-bottom: 0.5rem; }
+    h2 { font-size: 1.2rem; margin-top: 1.75rem; }
+    h3 { font-size: 1rem; margin-top: 1.25rem; }
+    table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: 0.95rem; }
+    th, td { border: 1px solid #ccc; padding: 0.4rem 0.6rem; text-align: left; }
+    th { background: #f0f0f0; }
+    pre {
+      background: #f5f5f5;
+      padding: 1rem;
+      overflow-x: auto;
+      font-size: 0.8rem;
+      border: 1px solid #ddd;
+    }
+    .muted { color: #555; font-size: 0.9rem; }
+    hr { border: none; border-top: 1px solid #ddd; margin: 1.5rem 0; }
+  </style>
+</head>
+<body>
+  <p class="muted">Document version 1.0 · Contract AI Agent</p>
+  <h1>Contract AI Agent — Project Guide</h1>
+  <p><strong>Purpose:</strong> Technical stack, architecture, and workflow reference.</p>
+  <hr />
+
+  <h2>1. Project Overview</h2>
+  <p><strong>Contract AI Agent</strong> is a full-stack application that:</p>
+  <ul>
+    <li>Accepts <strong>PDF contracts</strong> (uploaded via the web UI).</li>
+    <li>Extracts text (no OCR), <strong>chunks</strong> the document into clause-like segments.</li>
+    <li>Uses <strong>OpenAI embeddings</strong> and <strong>FAISS</strong> for retrieval.</li>
+    <li>Runs <strong>LLM-based risk analysis</strong> per clause and computes an <strong>overall contract risk</strong> score.</li>
+    <li>Supports optional <strong>Q&amp;A</strong> over the contract via <strong>RAG</strong> (retrieval-augmented generation).</li>
+  </ul>
+  <p>The backend caches analysis by <strong>SHA-256 hash of the PDF bytes</strong> so repeat uploads of the same file do not re-run GPT/embedding calls.</p>
+
+  <h2>2. Tech Stack</h2>
+  <h3>2.1 Backend</h3>
+  <table>
+    <tr><th>Layer</th><th>Technology</th></tr>
+    <tr><td>Language</td><td>Python 3.10+</td></tr>
+    <tr><td>API framework</td><td><strong>FastAPI</strong></td></tr>
+    <tr><td>LLM orchestration</td><td><strong>LangChain</strong> (OpenAI integrations)</td></tr>
+    <tr><td>LLM</td><td>OpenAI Chat (<code>gpt-5-nano</code> in <code>rag.py</code> — verify in OpenAI dashboard)</td></tr>
+    <tr><td>Embeddings</td><td>OpenAI <code>text-embedding-3-large</code></td></tr>
+    <tr><td>Vector store</td><td><strong>FAISS</strong> (in-memory, local)</td></tr>
+    <tr><td>PDF parsing</td><td><strong>PyMuPDF</strong> (<code>fitz</code>)</td></tr>
+    <tr><td>Environment</td><td><strong>python-dotenv</strong> (<code>.env</code> for <code>OPENAI_API_KEY</code>)</td></tr>
+    <tr><td>CORS</td><td><strong>CORSMiddleware</strong> — <code>localhost:3000</code> and <code>127.0.0.1:3000</code></td></tr>
+  </table>
+
+  <h3>2.2 Frontend</h3>
+  <table>
+    <tr><th>Layer</th><th>Technology</th></tr>
+    <tr><td>Framework</td><td><strong>Next.js</strong> 16 (App Router)</td></tr>
+    <tr><td>UI</td><td><strong>React</strong> 19</td></tr>
+    <tr><td>Language</td><td><strong>TypeScript</strong></td></tr>
+    <tr><td>Styling</td><td><strong>Tailwind CSS</strong> 4</td></tr>
+    <tr><td>HTTP</td><td><strong>Fetch API</strong></td></tr>
+    <tr><td>API base</td><td><code>NEXT_PUBLIC_API_URL</code> (default <code>http://127.0.0.1:8000</code>)</td></tr>
+  </table>
+
+  <h3>2.3 DevOps / Runtime</h3>
+  <ul>
+    <li><strong>Backend:</strong> <code>uvicorn</code> ASGI server.</li>
+    <li><strong>Frontend:</strong> <code>npm run dev</code> (Next.js, typically port <strong>3000</strong>).</li>
+    <li>No production database, authentication, or queue (in-memory only).</li>
+  </ul>
+
+  <h2>3. Repository Layout</h2>
+  <pre>Contract AI Agent/
+├── .env                    # OPENAI_API_KEY
+├── backend/
+│   ├── main.py             # FastAPI, CORS, /analyze, /ask
+│   ├── rag.py              # Embeddings, FAISS, analysis, RAG, cache
+│   ├── prompts.py          # LLM prompts
+│   ├── pdf_loader.py       # PyMuPDF
+│   └── chunker.py          # Text chunking (~1500 chars)
+├── frontend/
+│   ├── app/layout.tsx, page.tsx
+│   └── package.json
+└── docs/
+    └── Contract_AI_Agent_Project_Guide.md / .html</pre>
+
+  <h2>4. End-to-End Workflow</h2>
+  <h3>4.1 Analyze flow</h3>
+  <ol>
+    <li>User opens Next.js app (<code>http://localhost:3000</code>).</li>
+    <li>User uploads PDF and clicks <strong>Analyze Contract</strong>.</li>
+    <li>Browser <strong>POST</strong> <code>multipart/form-data</code> field <strong>file</strong> → <code>{API}/analyze</code>.</li>
+    <li>FastAPI computes <strong>SHA-256</strong> of file bytes → cache key.</li>
+    <li><strong>Cache hit:</strong> return JSON immediately (no embeddings, no GPT).</li>
+    <li><strong>Cache miss:</strong> extract text → chunk (max 8 clauses) → embeddings + FAISS → GPT per clause → overall risk → store <code>contract_id</code> + cache result.</li>
+    <li>Frontend shows overall risk, score, and clause list.</li>
+  </ol>
+  <h3>4.2 Q&amp;A flow</h3>
+  <p><strong>POST /ask</strong> with <code>question</code> + <code>contract_id</code> → FAISS similarity search (k=3) → LLM answer.</p>
+
+  <h2>5. API Summary</h2>
+  <ul>
+    <li><strong>POST /analyze</strong> — form field <code>file</code> (PDF).</li>
+    <li><strong>POST /ask</strong> — JSON <code>question</code>, <code>contract_id</code>.</li>
+    <li><strong>GET /</strong> — health/info.</li>
+  </ul>
+
+  <h2>6. Risk Scoring</h2>
+  <p>LOW=1, MEDIUM=2, HIGH=3 → average → <strong>risk_score</strong>. <strong>overall_risk:</strong> avg ≥ 2.3 → HIGH; ≥ 1.5 → MEDIUM; else LOW.</p>
+
+  <h2>7. Caching</h2>
+  <p>Key = SHA-256 of PDF bytes. Identical file re-upload returns cached analysis (no extra GPT for analysis path).</p>
+
+  <h2>8. How to Run</h2>
+  <p><strong>Backend</strong> (project root):</p>
+  <pre>pip install fastapi uvicorn python-dotenv pymupdf langchain-openai langchain-community langchain-core faiss-cpu pydantic
+uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000</pre>
+  <p>Docs: <code>http://127.0.0.1:8000/docs</code> · Set <code>OPENAI_API_KEY</code> in <code>.env</code>.</p>
+  <p><strong>Frontend:</strong></p>
+  <pre>cd frontend
+npm install
+npm run dev</pre>
+  <p>App: <code>http://localhost:3000</code>. Optional <code>frontend/.env.local</code>: <code>NEXT_PUBLIC_API_URL=http://127.0.0.1:8000</code></p>
+
+  <h2>9. Save as PDF</h2>
+  <p>In Chrome/Edge: open this HTML file → <strong>Ctrl+P</strong> → Destination: <strong>Save as PDF</strong>.</p>
+  <hr />
+  <p class="muted">End of document.</p>
+</body>
+</html>
